@@ -66,6 +66,9 @@ describe('similar examples', () => {
     const { system, user } = lastAnalysis(hh);
     // examples in the user message (the system prompt stays cacheable), the rule in the system prompt
     expect(user).toMatch(/\[1\] similarity 0\.\d\d \| title: "Stromrechnung Januar 2024" \| correspondent: Stadtwerke Musterstadt \| type: Rechnung \| date: 2024-01-31 \| tags: Strom, Rechnung/);
+    expect(user).toMatch(/Tags of these documents, most supported first: .*Strom \(\d of \d\)/);
+    expect(user).toMatch(/Their correspondents: Stadtwerke Musterstadt \(\d of \d\)/);
+    expect(user).toMatch(/Their document types: Rechnung \(\d of \d\)/);
     expect(user).not.toContain('ungeprüft');
     expect(user).not.toContain('ai-processed');
     expect(user.indexOf('Similar documents that were already reviewed')).toBeLessThan(user.indexOf('Document content:'));

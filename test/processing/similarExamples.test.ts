@@ -6,7 +6,8 @@ import { processingWith } from '../../src/server/processing/promptRules.js';
 import {
   buildExamplesBlock,
   examplesUseful,
-  rankTagVotes,
+  rankExampleVotes,
+  rankVotes,
   selectExamples,
   type Candidate,
   type SelectionContext,
@@ -110,22 +111,43 @@ const ex = (id: number, score: number, t: string[]): SimilarExample => ({
   excerpt: '',
 });
 
-describe('rankTagVotes', () => {
-  it('weights tags by similarity and counts examples', () => {
-    const votes = rankTagVotes([ex(1, 0.9, ['Strom', 'Rechnung']), ex(2, 0.6, ['Rechnung']), ex(3, 0.5, ['Gas'])], 'vector');
-    expect(votes.map((v) => v.tag)).toEqual(['Rechnung', 'Strom', 'Gas']);
-    expect(votes[0]).toEqual({ tag: 'Rechnung', count: 2, weight: 0.75 });
+const byTags = (e: SimilarExample) => e.tags;
+
+describe('rankVotes', () => {
+  it('weights names by similarity and counts examples', () => {
+    const votes = rankVotes([ex(1, 0.9, ['Strom', 'Rechnung']), ex(2, 0.6, ['Rechnung']), ex(3, 0.5, ['Gas'])], 'vector', byTags);
+    expect(votes.map((v) => v.name)).toEqual(['Rechnung', 'Strom', 'Gas']);
+    expect(votes[0]).toEqual({ name: 'Rechnung', count: 2, weight: 0.75 });
     expect(votes[1].weight).toBe(0.45);
   });
 
   it('weights by rank for keyword scores and merges names case-insensitively', () => {
-    const votes = rankTagVotes([ex(1, 0.01, ['Strom']), ex(2, 0.02, ['strom', 'Gas'])], 'keyword');
-    expect(votes[0]).toMatchObject({ tag: 'Strom', count: 2, weight: 1 });
-    expect(votes[1]).toMatchObject({ tag: 'Gas', weight: 0.33 });
+    const votes = rankVotes([ex(1, 0.01, ['Strom']), ex(2, 0.02, ['strom', 'Gas'])], 'keyword', byTags);
+    expect(votes[0]).toMatchObject({ name: 'Strom', count: 2, weight: 1 });
+    expect(votes[1]).toMatchObject({ name: 'Gas', weight: 0.33 });
   });
 
   it('is empty without examples', () => {
-    expect(rankTagVotes([], 'vector')).toEqual([]);
+    expect(rankVotes([], 'vector', byTags)).toEqual([]);
+  });
+});
+
+describe('rankExampleVotes', () => {
+  it('ranks correspondents and document types like tags, skipping examples without one', () => {
+    const votes = rankExampleVotes(
+      [
+        { ...ex(1, 0.8, ['Kfz']), correspondent: 'Allianz', documentType: 'Brief' },
+        { ...ex(2, 0.6, ['Kfz']), correspondent: 'HUK-Coburg', documentType: 'Brief' },
+        { ...ex(3, 0.6, []), correspondent: 'allianz', documentType: null },
+      ],
+      'vector',
+    );
+    expect(votes.tags).toEqual([{ name: 'Kfz', count: 2, weight: 0.7 }]);
+    expect(votes.correspondents).toEqual([
+      { name: 'Allianz', count: 2, weight: 0.7 },
+      { name: 'HUK-Coburg', count: 1, weight: 0.3 },
+    ]);
+    expect(votes.documentTypes).toEqual([{ name: 'Brief', count: 2, weight: 0.7 }]);
   });
 });
 
@@ -137,17 +159,27 @@ describe('buildExamplesBlock', () => {
         { ...ex(1, 0.91, ['Strom', 'Rechnung']), correspondent: 'Stadtwerke', documentType: 'Rechnung', created: '2024-03-31', customFields: [{ name: 'Betrag', value: '89.50' }], excerpt: 'Ihre Stromrechnung' },
         ex(2, 0.62, []),
       ],
-      tagVotes: [{ tag: 'Strom', count: 1, weight: 0.6 }],
+      votes: {
+        tags: [{ name: 'Strom', count: 1, weight: 0.6 }],
+        correspondents: [{ name: 'Stadtwerke', count: 1, weight: 0.6 }],
+        documentTypes: [{ name: 'Rechnung', count: 1, weight: 0.6 }],
+      },
     });
     expect(block).toContain('[1] similarity 0.91 | title: "Doc 1" | correspondent: Stadtwerke | type: Rechnung | date: 2024-03-31 | tags: Strom, Rechnung | Betrag: 89.50');
     expect(block).toContain('    text: "Ihre Stromrechnung"');
     expect(block).toContain('[2] similarity 0.62 | title: "Doc 2" | tags: (none)');
     expect(block).toContain('Tags of these documents, most supported first: Strom (1 of 2)');
+    expect(block).toContain('Their correspondents: Stadtwerke (1 of 2)');
+    expect(block).toContain('Their document types: Rechnung (1 of 2)');
   });
 
-  it('shows no fusion scores in keyword mode and nothing without examples', () => {
-    expect(buildExamplesBlock({ mode: 'keyword', examples: [ex(1, 0.02, ['A'])], tagVotes: [] })).not.toContain('similarity');
-    expect(buildExamplesBlock({ mode: 'vector', examples: [], tagVotes: [] })).toBe('');
+  it('shows no fusion scores in keyword mode, no empty tallies and nothing without examples', () => {
+    const block = buildExamplesBlock({ mode: 'keyword', examples: [ex(1, 0.02, ['A'])], votes: rankExampleVotes([ex(1, 0.02, ['A'])], 'keyword') });
+    expect(block).not.toContain('similarity');
+    expect(block).toContain('Tags of these documents, most supported first: A (1 of 1)');
+    expect(block).not.toContain('Their correspondents');
+    expect(block).not.toContain('Their document types');
+    expect(buildExamplesBlock({ mode: 'vector', examples: [], votes: rankExampleVotes([], 'vector') })).toBe('');
   });
 });
 

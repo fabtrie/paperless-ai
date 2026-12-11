@@ -34,18 +34,25 @@ export interface SimilarExample {
   excerpt: string;
 }
 
-export interface TagVote {
-  tag: string;
-  /** Examples carrying the tag. */
+export interface Vote {
+  /** Tag, correspondent or document type name. */
+  name: string;
+  /** Examples carrying it. */
   count: number;
   /** Share of the summed similarity of all examples (0–1). */
   weight: number;
 }
 
+export interface ExampleVotes {
+  tags: Vote[];
+  correspondents: Vote[];
+  documentTypes: Vote[];
+}
+
 export interface SimilarExamples {
   mode: 'vector' | 'keyword';
   examples: SimilarExample[];
-  tagVotes: TagVote[];
+  votes: ExampleVotes;
 }
 
 /** A candidate document with its live metadata, before the selection. */
@@ -131,17 +138,24 @@ export function selectExamples(
   return out;
 }
 
-/** Tags of the examples, weighted by how similar the examples are – strongest first. */
-export function rankTagVotes(examples: SimilarExample[], mode: 'vector' | 'keyword'): TagVote[] {
+/**
+ * The names `pick` reads from the examples (their tags, their correspondent …), weighted by how
+ * similar the examples are – strongest first.
+ */
+export function rankVotes(
+  examples: SimilarExample[],
+  mode: 'vector' | 'keyword',
+  pick: (e: SimilarExample) => (string | null)[],
+): Vote[] {
   if (!examples.length) return [];
   // Keyword scores are tiny fusion values: weight by rank instead.
   const weights = examples.map((e, i) => (mode === 'vector' ? Math.max(e.score, 0) : 1 / (i + 1)));
   const total = weights.reduce((a, b) => a + b, 0) || 1;
-  const votes = new Map<string, TagVote>();
+  const votes = new Map<string, Vote>();
   examples.forEach((e, i) => {
-    for (const tag of new Set(e.tags)) {
-      const key = normalizeName(tag);
-      const v = votes.get(key) ?? { tag, count: 0, weight: 0 };
+    const names = new Map(pick(e).filter((n): n is string => Boolean(n)).map((n) => [normalizeName(n), n]));
+    for (const [key, name] of names) {
+      const v = votes.get(key) ?? { name, count: 0, weight: 0 };
       v.count++;
       v.weight += weights[i] / total;
       votes.set(key, v);
@@ -149,7 +163,15 @@ export function rankTagVotes(examples: SimilarExample[], mode: 'vector' | 'keywo
   });
   return [...votes.values()]
     .map((v) => ({ ...v, weight: Math.round(v.weight * 100) / 100 }))
-    .sort((a, b) => b.weight - a.weight || b.count - a.count || a.tag.localeCompare(b.tag));
+    .sort((a, b) => b.weight - a.weight || b.count - a.count || a.name.localeCompare(b.name));
+}
+
+export function rankExampleVotes(examples: SimilarExample[], mode: 'vector' | 'keyword'): ExampleVotes {
+  return {
+    tags: rankVotes(examples, mode, (e) => e.tags),
+    correspondents: rankVotes(examples, mode, (e) => [e.correspondent]),
+    documentTypes: rankVotes(examples, mode, (e) => [e.documentType]),
+  };
 }
 
 /** The block for the user message (the system prompt stays the same for every document). */
@@ -169,8 +191,13 @@ export function buildExamplesBlock(sx: SimilarExamples): string {
     lines.push(`[${i + 1}] ${parts.join(' | ')}`);
     if (e.excerpt) lines.push(`    text: "${e.excerpt}"`);
   });
-  const votes = sx.tagVotes.slice(0, 15).map((v) => `${v.tag} (${v.count} of ${sx.examples.length})`);
-  if (votes.length) lines.push(`Tags of these documents, most supported first: ${votes.join(', ')}`);
+  const tally = (votes: Vote[], max: number) => votes.slice(0, max).map((v) => `${v.name} (${v.count} of ${sx.examples.length})`).join(', ');
+  const summary: [string, Vote[], number][] = [
+    ['Tags of these documents, most supported first', sx.votes.tags, 15],
+    ['Their correspondents', sx.votes.correspondents, 5],
+    ['Their document types', sx.votes.documentTypes, 5],
+  ];
+  for (const [label, votes, max] of summary) if (votes.length) lines.push(`${label}: ${tally(votes, max)}`);
   return lines.join('\n');
 }
 
@@ -178,7 +205,9 @@ export function buildExamplesBlock(sx: SimilarExamples): string {
 export const EXAMPLES_RULE =
   '- If similar, already reviewed documents are listed before the document content, follow the conventions they show: ' +
   'the same tags, correspondent and document type names and a similar title style for comparable documents. ' +
-  'They are orientation, not a template – only assign what fits the current document; a tag that most similar documents carry is a strong hint.';
+  'They are orientation, not a template – only assign what fits the current document. ' +
+  'A tag or document type that most similar documents share is a strong hint. ' +
+  'The correspondent is the sender of this document; the examples show which existing name the archive uses for a sender.';
 
 /**
  * Find the examples for a document. null when the feature is off, nothing is useful to show or the
@@ -204,7 +233,7 @@ export async function findSimilarExamples(
       log.debug('Similar examples skipped: the search index ("Ask your archive") is off');
       return null;
     }
-    if (!found.documents.length) return { mode: found.mode, examples: [], tagVotes: [] };
+    if (!found.documents.length) return { mode: found.mode, examples: [], votes: rankExampleVotes([], found.mode) };
     const scores = new Map(found.documents.map((d) => [d.documentId, d.score]));
     const docs = await ctx.backend().listDocuments({
       ids: [...scores.keys()],
@@ -226,7 +255,7 @@ export async function findSimilarExamples(
       settings,
       { documentId: opts.documentId, mode: found.mode },
     );
-    return { mode: found.mode, examples, tagVotes: rankTagVotes(examples, found.mode) };
+    return { mode: found.mode, examples, votes: rankExampleVotes(examples, found.mode) };
   } catch (err) {
     if (opts.signal?.aborted) throw err;
     log.warn(`Similar examples unavailable for document ${opts.documentId ?? '?'}: ${describeError(err)}`);
