@@ -281,6 +281,7 @@ export const TOOLS: ToolDef[] = [
       to: date.optional().describe('Only documents dated up to'),
       correspondent: z.string().max(200).optional(),
       document_type: z.string().max(200).optional(),
+      tags: z.array(z.string().max(200)).max(20).optional().describe('Only documents carrying all of these tags'),
     }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     run: async (a, t) => {
@@ -289,7 +290,7 @@ export const TOOLS: ToolDef[] = [
       for await (const e of t.rag.chat(a.question, (a.history ?? []) as ChatTurn[], {
         scope: t.scope,
         signal: t.signal,
-        filters: { from: a.from, to: a.to, correspondent: a.correspondent, documentType: a.document_type },
+        filters: { from: a.from, to: a.to, correspondent: a.correspondent, documentType: a.document_type, tags: a.tags },
       })) {
         if (e.type === 'delta') answer += e.text;
         else if (e.type === 'sources') sources = e.sources;
@@ -315,10 +316,15 @@ export const TOOLS: ToolDef[] = [
       to: date.optional(),
       correspondent: z.string().max(200).optional(),
       document_type: z.string().max(200).optional(),
+      tags: z.array(z.string().max(200)).max(20).optional().describe('Only documents carrying all of these tags'),
     }),
     annotations: { readOnlyHint: true, openWorldHint: false },
     run: async (a, t) => {
-      const result = await t.rag.search(a.query, { limit: a.limit, scope: t.scope, filters: { from: a.from, to: a.to, correspondent: a.correspondent, documentType: a.document_type } });
+      const result = await t.rag.search(a.query, {
+        limit: a.limit,
+        scope: t.scope,
+        filters: { from: a.from, to: a.to, correspondent: a.correspondent, documentType: a.document_type, tags: a.tags },
+      });
       return {
         results: t.rag.toSources(result).map((s) => ({ document_id: s.documentId, title: s.title, correspondent: s.correspondent, created: s.created, tags: s.tags, snippet: s.snippet, score: Math.round(s.score * 1000) / 1000, url: s.url })),
       };

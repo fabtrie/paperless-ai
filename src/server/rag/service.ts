@@ -54,6 +54,8 @@ export interface SearchFilters {
   to?: string;
   correspondent?: string;
   documentType?: string;
+  /** Documents carrying all of these tags. */
+  tags?: string[];
 }
 
 export interface RetrievedDocument {
@@ -559,6 +561,11 @@ export class RagService extends EventEmitter<{ status: [RagStatus] }> {
           .map((d) => d.id),
       );
     } else if (libs) allowDocs = this.store.documentsInLibraries(libs);
+    const tagFilter = (f.tags ?? []).map((t) => t.trim()).filter(Boolean);
+    if (tagFilter.length) {
+      const tagged = this.store.documentsWithTags(tagFilter, libs);
+      allowDocs = allowDocs ? new Set([...allowDocs].filter((id) => tagged.has(id))) : tagged;
+    }
 
     const lists: { weight: number; ids: number[]; factors?: number[] }[] = [];
     const chunkDoc = new Map<number, number>();

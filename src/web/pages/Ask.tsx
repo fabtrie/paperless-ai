@@ -55,9 +55,11 @@ interface Filters {
   to: string;
   correspondent: string;
   documentType: string;
+  /** Missing in filters saved by older versions. */
+  tag?: string;
 }
 
-const EMPTY_FILTERS: Filters = { from: '', to: '', correspondent: '', documentType: '' };
+const EMPTY_FILTERS: Filters = { from: '', to: '', correspondent: '', documentType: '', tag: '' };
 
 const EXAMPLES = [
   t('When did I sign my rental agreement?'),
@@ -177,7 +179,7 @@ function IndexPanel({ status, onAction }: { status: RagStatus | undefined; onAct
 }
 
 function FilterPanel({ filters, setFilters }: { filters: Filters; setFilters: (f: Filters) => void }) {
-  const options = useAsync(() => get<{ correspondents: string[]; documentTypes: string[] }>('/api/rag/filters'), []);
+  const options = useAsync(() => get<{ correspondents: string[]; documentTypes: string[]; tags?: string[] }>('/api/rag/filters'), []);
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 gap-2">
@@ -204,7 +206,15 @@ function FilterPanel({ filters, setFilters }: { filters: Filters; setFilters: (f
           ))}
         </Select>
       </Field>
-      {JSON.stringify(filters) !== JSON.stringify(EMPTY_FILTERS) && (
+      <Field label={<span className="text-xs">{t('Tag')}</span>}>
+        <Select value={filters.tag ?? ''} onChange={(e) => setFilters({ ...filters, tag: e.target.value })}>
+          <option value="">{t('All')}</option>
+          {options.data?.tags?.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </Select>
+      </Field>
+      {Object.values(filters).some(Boolean) && (
         <Button size="sm" variant="ghost" onClick={() => setFilters(EMPTY_FILTERS)}>
           {t('Clear filters')}
         </Button>

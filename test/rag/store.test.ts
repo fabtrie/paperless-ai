@@ -153,6 +153,17 @@ describe('RagStore', () => {
     expect(store.documentsWhere({ years: [2023] }).map((d) => d.id)).toEqual([1, 2]);
     expect(store.sampleTitles(2)).toEqual(['Lohnsteuerbescheinigung 2023', 'Rechnung']);
   });
+
+  it('filters by tags (all of them, ignoring case – umlauts too) and lists the tags', () => {
+    store.upsertDocument(meta(1, { tags: ['Steuer', 'Ärztliche Rechnung'] }), ['a']);
+    store.upsertDocument(meta(2, { tags: ['steuer'] }), ['b']);
+    store.upsertDocument(meta(3, { tags: [] }), ['c']);
+    expect([...store.documentsWithTags(['STEUER'])].sort()).toEqual([1, 2]);
+    expect([...store.documentsWithTags(['ärztliche  rechnung', 'Steuer'])]).toEqual([1]);
+    expect([...store.documentsWithTags(['Steuer', 'Missing'])]).toEqual([]);
+    expect([...store.documentsWithTags([' '])]).toEqual([]);
+    expect(store.distinctTags()).toEqual(['Ärztliche Rechnung', 'Steuer']);
+  });
 });
 
 describe('metaLine / splitTags', () => {

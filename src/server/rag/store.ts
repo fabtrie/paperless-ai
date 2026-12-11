@@ -337,6 +337,33 @@ export class RagStore {
     );
   }
 
+  /** Every tag of the indexed documents (internal tags are not indexed), sorted. */
+  distinctTags(libs?: LibraryFilter): string[] {
+    return this.cached(`distinct:tags:${libs ? libs.join(',') : '*'}`, () => {
+      const byName = new Map<string, string>();
+      for (const { tags } of this.tagRows(libs)) for (const t of splitTags(tags)) if (!byName.has(tagKey(t))) byName.set(tagKey(t), t);
+      return [...byName.values()].sort((a, b) => a.localeCompare(b));
+    });
+  }
+
+  /** Documents carrying all of `tags` (case-insensitive) – a hard filter of the search. */
+  documentsWithTags(tags: string[], libs?: LibraryFilter): Set<number> {
+    const wanted = [...new Set(tags.map(tagKey).filter(Boolean))];
+    const out = new Set<number>();
+    if (!wanted.length) return out;
+    for (const r of this.tagRows(libs)) {
+      const own = new Set(splitTags(r.tags).map(tagKey));
+      if (wanted.every((t) => own.has(t))) out.add(r.id);
+    }
+    return out;
+  }
+
+  private tagRows(libs?: LibraryFilter): { id: number; tags: string }[] {
+    return this.db
+      .prepare(`SELECT id, tags FROM rag_documents WHERE tags != ''${libs ? ` AND ${IN_LIBS}` : ''}`)
+      .all(...(libs ? [JSON.stringify(libs)] : [])) as { id: number; tags: string }[];
+  }
+
   stats(): { documents: number; chunks: number; embedded: number } {
     // Counts from the small documents table and the pending-embeddings index – never a scan over all passages.
     const { documents, chunks } = this.cached('counts', () => {
@@ -349,4 +376,9 @@ export class RagStore {
 
 export function splitTags(value: string): string[] {
   return value ? value.split('\u001f').filter(Boolean) : [];
+}
+
+/** Tag names compared case- and whitespace-insensitively (also for umlauts, unlike SQLite NOCASE). */
+function tagKey(name: string): string {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 }

@@ -177,7 +177,14 @@ describe('RAG with embeddings (hybrid search)', () => {
     expect(byType.sources).toHaveLength(1);
     expect(byType.sources[0].documentId).toBe(4);
     const filters = (await h.inject({ method: 'GET', url: '/api/rag/filters', headers: h.apiKeyHeaders() })).json();
-    expect(filters).toEqual({ correspondents: ['Allianz', 'City Power'], documentTypes: ['Contract', 'Invoice'] });
+    // the processed tag is internal: not indexed, not offered
+    expect(filters).toEqual({ correspondents: ['Allianz', 'City Power'], documentTypes: ['Contract', 'Invoice'], tags: ['Energy'] });
+    // tags: all must match, case-insensitive; `tag` is the single tag of the "Ask" page
+    const byTag = await search(h, { query: 'insurance electricity', filters: { tags: ['energy'] } });
+    expect(byTag.sources.map((s) => s.documentId)).toEqual([1]);
+    expect((await search(h, { query: 'insurance electricity', filters: { tag: 'Energy', to: '' } })).sources.map((s) => s.documentId)).toEqual([1]);
+    expect((await search(h, { query: 'insurance electricity', filters: { tags: ['Energy', 'Unknown'] } })).sources).toEqual([]);
+    expect((await search(h, { query: 'insurance electricity', filters: { tags: ['Energy'], correspondent: 'Allianz' } })).sources).toEqual([]);
     const invalid = await h.inject({ method: 'POST', url: '/api/rag/search', headers: h.apiKeyHeaders(), payload: { query: 'x', filters: { from: '01.01.2024' } } });
     expect(invalid.statusCode).toBe(400);
   });

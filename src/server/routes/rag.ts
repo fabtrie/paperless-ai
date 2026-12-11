@@ -12,8 +12,18 @@ const filters = z
     to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal('').transform(() => undefined)),
     correspondent: z.string().max(200).optional(),
     documentType: z.string().max(200).optional(),
+    /** Documents carrying all of these tags. */
+    tags: z.array(z.string().trim().min(1).max(200)).max(20).optional(),
+    /** One tag (the filter of the "Ask" page); combined with `tags`. */
+    tag: z.string().trim().max(200).optional(),
   })
-  .optional();
+  .optional()
+  .transform((f) => {
+    if (!f) return f;
+    const { tag, ...rest } = f;
+    const tags = [...(rest.tags ?? []), ...(tag ? [tag] : [])];
+    return { ...rest, tags: tags.length ? tags : undefined };
+  });
 
 const chatTurn = z.object({ role: z.enum(['user', 'assistant']), content: z.string().max(50_000) });
 
@@ -55,6 +65,7 @@ export const ragRoutes =
       return {
         correspondents: [...rag.store.distinctValues('correspondent', libs)].sort((a, b) => a.localeCompare(b)),
         documentTypes: [...rag.store.distinctValues('document_type', libs)].sort((a, b) => a.localeCompare(b)),
+        tags: rag.store.distinctTags(libs),
       };
     });
 

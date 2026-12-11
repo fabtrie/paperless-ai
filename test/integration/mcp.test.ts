@@ -162,6 +162,17 @@ describe('MCP server', () => {
     await c.close();
   });
 
+  it('filters the search by meaning by tags', async () => {
+    await addDocument('Stromrechnung April', 'Stadtwerke Strom Abrechnung über 91,20 Euro für April 2024', { tags: ['Strom'], created: '2024-04-30' });
+    await addDocument('Gasrechnung April', 'Stadtwerke Gas Abrechnung über 40,00 Euro für April 2024', { tags: ['Gas'], created: '2024-04-30' });
+    await h.rag.sync();
+    const c = await connect(await listen(), await newKey(['mcp', 'chat']));
+    const res = await call(c, 'find_similar_passages', { query: 'Abrechnung April', tags: ['gas'] });
+    expect(res.isError, res.content[0].text).toBeFalsy();
+    expect((res.structuredContent!.results as { title: string }[]).map((r) => r.title)).toEqual(['Gasrechnung April']);
+    await c.close();
+  });
+
   it('refuses what is not for agents and answers in JSON-RPC', async () => {
     const reader = await newKey(['read']);
     const agent = await newKey(['mcp', 'read']);
