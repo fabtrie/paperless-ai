@@ -728,6 +728,69 @@ export class RagService extends EventEmitter<{ status: [RagStatus] }> {
     return [...best].slice(0, opts.limit).map(([id, score]) => ({ documentId: id, score }));
   }
 
+  /**
+   * Documents close in meaning to a text – a document the AI is about to analyse, usually before it is
+   * indexed (similar examples). An indexed document (`documentId`) is compared through its passage
+   * vectors; otherwise the first passages of the text are embedded. Without vectors: keyword search
+   * with the words of the text. `mode` says which scores these are: cosine similarity ('vector') or
+   * fusion scores ('keyword', only comparable among themselves). null when AI search is off.
+   */
+  async similarToText(
+    text: string,
+    opts: { limit: number; documentId?: number | null; libraryId?: number | null; signal?: AbortSignal },
+  ): Promise<{ mode: 'vector' | 'keyword'; documents: { documentId: number; score: number }[] } | null> {
+    if (!this.enabled) return null;
+    await this.ensureVectors();
+    const self = opts.documentId ?? null;
+    const allow = opts.libraryId != null ? this.store.documentsInLibraries([opts.libraryId]) : null;
+
+    if (this.vectors.count) {
+      try {
+        let query: Float32Array | null = null;
+        const own = self != null ? this.store.documentEmbeddings(self) : [];
+        const vectors = own.length ? own : await this.embedPassages(text, opts.signal);
+        if (vectors?.length) {
+          query = new Float32Array(vectors[0].length);
+          for (const v of vectors) for (let i = 0; i < v.length; i++) query[i] += v[i];
+        }
+        if (query) {
+          const best = new Map<number, number>();
+          for (let k = opts.limit * 4 + 4; ; k *= 4) {
+            const hits = await this.vectors.search(query, k, allow);
+            best.clear();
+            for (const h of hits) if (h.documentId !== self && !best.has(h.documentId)) best.set(h.documentId, h.score);
+            if (best.size >= opts.limit || hits.length < k || k >= this.vectors.count) break;
+          }
+          return { mode: 'vector', documents: [...best].slice(0, opts.limit).map(([documentId, score]) => ({ documentId, score })) };
+        }
+      } catch (err) {
+        if (opts.signal?.aborted) throw err;
+        log.warn(`Similar documents: vector search unavailable, using keyword search: ${describeError(err)}`);
+      }
+    }
+
+    const result = await this.search(truncateToTokens(normalizeContent(text), 400).text, { limit: opts.limit + 1, signal: opts.signal });
+    const documents = result.documents
+      .filter((d) => d.documentId !== self && (!allow || allow.has(d.documentId)))
+      .slice(0, opts.limit)
+      .map((d) => ({ documentId: d.documentId, score: d.score }));
+    return { mode: 'keyword', documents };
+  }
+
+  /** Embeddings of the first passages of a text, as the index embeds passages (null: no embedder). */
+  private async embedPassages(text: string, signal?: AbortSignal): Promise<Float32Array[] | null> {
+    const embedder = await this.getEmbedder();
+    if (!embedder) return null;
+    const passages = chunkText(normalizeContent(text)).slice(0, 3);
+    if (!passages.length) return null;
+    const { document } = this.embeddingSetup().prompts;
+    return embedder.embed(
+      passages.map((p) => applyDocumentPrompt(document, truncateToTokens(p, 480).text, '')),
+      'passage',
+      signal,
+    );
+  }
+
   /** Convert search results into numbered sources with snippets. */
   toSources(result: SearchResult): RagSource[] {
     return result.documents.map((d, i) => {

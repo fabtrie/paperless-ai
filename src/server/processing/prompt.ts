@@ -11,6 +11,7 @@ import { estimateTokens, truncateToTokens } from '../ai/tokens.js';
 import type { ChatMessage } from '../ai/types.js';
 import { wizardLanguage } from '../../shared/promptWizard.js';
 import { EVENT_KINDS } from '../../shared/api.js';
+import { EXAMPLES_RULE, examplesUseful } from './similarExamples.js';
 
 export interface PromptContext {
   /** Names of existing objects in Paperless (sorted by relevance, most used first). */
@@ -30,6 +31,8 @@ export interface PromptOptions {
   customPrompt?: string;
   /** Date the document is analysed (YYYY-MM-DD) – document dates cannot lie after it. Default: today. */
   today?: string;
+  /** Similar, already reviewed documents (similar examples) – shown before the document content. */
+  examples?: string;
 }
 
 /** Today in the server's time zone as YYYY-MM-DD. */
@@ -220,6 +223,8 @@ export function buildOutputInstructions(p: Processing, ctx: PromptContext): stri
   if (f.documentType && types) {
     lines.push(`- document_type: ONLY use one of: ${joinLimited(types, MAX_LIST_TOKENS / 2)} (empty string if none fits)`);
   }
+  // Static, so the system prompt stays cacheable; the examples themselves are in the user message.
+  if (p.similarExamples.enabled && examplesUseful(p)) lines.push(EXAMPLES_RULE);
   return lines.join('\n');
 }
 
@@ -285,7 +290,8 @@ export function buildAnalysisPrompt(
 ): BuiltPrompt {
   const system = buildSystemPrompt(cfg.processing, ctx, opts);
   // Today's date goes into the user message, so the system prompt stays the same (and cacheable).
-  const header = `Today's date: ${opts.today ?? localDate()}\n${opts.filename ? `Original file name: ${opts.filename}\n` : ''}\n`;
+  const examples = opts.examples?.trim() ? `${opts.examples.trim()}\n\n` : '';
+  const header = `Today's date: ${opts.today ?? localDate()}\n${opts.filename ? `Original file name: ${opts.filename}\n` : ''}\n${examples}`;
   const wrapperTokens = estimateTokens(`${header}Document content:\n"""\n\n"""`) + 16;
   const contextWindow = contextBudget(cfg.ai);
   const budget = contextWindow - cfg.ai.responseTokens - estimateTokens(system) - wrapperTokens;

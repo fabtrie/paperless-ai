@@ -106,6 +106,8 @@ export const promptRuleSchema = z.object({
       /** The AI may only use these tags / document types (created when missing); null = no list. */
       allowedTags: nameList.nullable().default(null),
       allowedDocumentTypes: nameList.nullable().default(null),
+      /** Similar documents as examples for these documents (not set = as in the processing settings). */
+      similarExamples: inherit,
       /** Model of the configured AI provider for these documents; empty = the one in the AI settings. */
       model: z.string().trim().max(200).default(''),
     })
@@ -415,6 +417,23 @@ export const configSchema = z.object({
         })
         .prefault({}),
       restrict: z.object({ tags: bool(false), correspondents: bool(false), documentTypes: bool(false) }).prefault({}),
+      /**
+       * Show the AI how similar, already reviewed documents were classified (tags, correspondent,
+       * type, title, custom fields), found with the search index of "Ask your archive".
+       */
+      similarExamples: z
+        .object({
+          enabled: bool(false),
+          /** Number of example documents. */
+          count: z.coerce.number().int().min(1).max(10).default(5),
+          /** Minimum cosine similarity (0–1) of an example; 0 = no minimum. Ignored without embeddings. */
+          minScore: z.coerce.number().min(0).max(1).default(0),
+          /** Characters of each example's text shown to the AI; 0 = metadata only. */
+          excerptChars: z.coerce.number().int().min(0).max(2000).default(300),
+          /** Documents with one of these tags are no examples (besides inbox tags, which never are). */
+          excludeTags: tagList,
+        })
+        .prefault({}),
       customFields: z.array(customFieldSchema).default([]),
       /** The AI may only choose these document types (created when missing); empty = no list. Set by prompt rules. */
       allowedDocumentTypes: tagList,

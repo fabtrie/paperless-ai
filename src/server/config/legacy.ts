@@ -245,6 +245,11 @@ export const ENV_MAPPINGS: Mapping[] = [
   { env: 'RAG_QUERY_PROMPT', path: 'rag.queryPrompt', parse: (v) => v },
   { env: 'RAG_DOCUMENT_PROMPT', path: 'rag.documentPrompt', parse: (v) => v },
   { env: 'RAG_QUERY_EXPANSION', path: 'rag.queryExpansion', parse: b },
+  { env: 'SIMILAR_EXAMPLES', path: 'processing.similarExamples.enabled', parse: b },
+  { env: 'SIMILAR_EXAMPLES_COUNT', path: 'processing.similarExamples.count', parse: i },
+  { env: 'SIMILAR_EXAMPLES_MIN_SCORE', path: 'processing.similarExamples.minScore', parse: (v) => (v.trim() === '' || Number.isNaN(Number(v)) ? undefined : Number(v)) },
+  { env: 'SIMILAR_EXAMPLES_EXCERPT_CHARS', path: 'processing.similarExamples.excerptChars', parse: i },
+  { env: 'SIMILAR_EXAMPLES_EXCLUDE_TAGS', path: 'processing.similarExamples.excludeTags', parse: (v) => parseList(v) },
 
   { env: 'OCR_ENABLED', path: 'ocr.enabled', parse: b },
   { env: 'OCR_MODE', path: 'ocr.mode', parse: (v) => v.trim().toLowerCase() },

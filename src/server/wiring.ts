@@ -25,6 +25,9 @@ export interface WiredServices {
 /** Subscribe the services to document events. Returns the unsubscribe function. */
 export function wireDocumentEvents(ctx: AppContext, { rag, ocr, engine }: WiredServices): () => void {
   ocr.onTextChanged = (id) => rag.invalidate(id);
+  // The analysis shows similar, already classified documents as examples (similar examples).
+  ctx.similarDocuments = (text, opts) => rag.similarToText(text, opts);
+  ctx.indexedText = (id) => rag.store.documentChunks(id)[0]?.text ?? null;
   // Documents the AI is still to analyse are indexed afterwards, once (#1096): when the queue is idle.
   const onIdle = () => rag.requestSync();
   if (engine) {

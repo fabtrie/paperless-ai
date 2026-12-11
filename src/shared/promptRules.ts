@@ -33,6 +33,8 @@ export interface PromptRuleOverrides {
   /** The AI may only use these tags / document types (created when missing); null = no list. */
   allowedTags: string[] | null;
   allowedDocumentTypes: string[] | null;
+  /** Similar documents as examples; missing = as in the processing settings. */
+  similarExamples?: boolean;
   /** Model of the configured AI provider; empty = the one in the AI settings. */
   model: string;
 }

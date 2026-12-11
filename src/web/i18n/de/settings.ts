@@ -201,6 +201,17 @@ const de: Record<string, string> = {
     'Vorhandene Tags, Korrespondenten und Dokumenttypen an die KI senden',
   'Helps the AI to reuse existing values. Increases the prompt size for large archives.':
     'Hilft der KI, vorhandene Werte wiederzuverwenden. Vergrößert den Prompt bei großen Archiven.',
+  'Learn from similar reviewed documents': 'Von ähnlichen, geprüften Dokumenten lernen',
+  'Shows the AI how the most similar documents were classified (tags, correspondent, type, title, custom fields), found with the search index of "Ask your archive". Documents still carrying an inbox tag are never used as examples.':
+    'Zeigt der KI, wie die ähnlichsten Dokumente eingeordnet wurden (Tags, Korrespondent, Typ, Titel, benutzerdefinierte Felder) – gefunden über den Suchindex von „Frag dein Archiv“. Dokumente mit einem Posteingangs-Tag dienen nie als Beispiel.',
+  'Example documents': 'Beispieldokumente',
+  'Minimum similarity': 'Mindestähnlichkeit',
+  '0–1; 0 = no minimum. Only applies with embeddings.': '0–1; 0 = kein Minimum. Gilt nur mit Embeddings.',
+  'Text per example (characters)': 'Text je Beispiel (Zeichen)',
+  '0 = metadata only.': '0 = nur Metadaten.',
+  'No examples with these tags': 'Keine Beispiele mit diesen Tags',
+  'Besides inbox tags, which are always excluded.': 'Zusätzlich zu Posteingangs-Tags, die immer ausgeschlossen sind.',
+  'e.g. unchecked': 'z. B. ungeprüft',
   'Prompt wizard': 'Prompt-Assistent',
   'in use': 'in Verwendung',
   'edited by hand': 'von Hand bearbeitet',

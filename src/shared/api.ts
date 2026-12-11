@@ -112,6 +112,8 @@ export interface AnalysisResult {
   truncated: boolean;
   /** The prompt rule the analysis used (manual review), null: the system prompt. */
   rule?: MatchedPromptRule | null;
+  /** Similar, already reviewed documents shown to the AI as examples (similar examples). */
+  examples?: { documentId: number; title: string; score: number; tags: string[] }[];
 }
 
 export interface NamedItem {

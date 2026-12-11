@@ -44,8 +44,18 @@ export interface ContextOptions {
   memoryDb?: boolean;
 }
 
+/** Documents similar to a text, from the search index (RagService.similarToText). */
+export type SimilarDocumentsFinder = (
+  text: string,
+  opts: { limit: number; documentId?: number | null; libraryId?: number | null; signal?: AbortSignal },
+) => Promise<{ mode: 'vector' | 'keyword'; documents: { documentId: number; score: number }[] } | null>;
+
 export class AppContext {
   readonly config: ConfigStore;
+  /** Set by wireDocumentEvents once the search index runs; null = no similar documents (similar examples). */
+  similarDocuments: SimilarDocumentsFinder | null = null;
+  /** First passage of an indexed document (similar examples); null when it is not indexed. */
+  indexedText: ((documentId: number) => string | null) | null = null;
   readonly db: Db;
   /** Search index of "Ask your archive" (index.db). */
   readonly indexDb: Db;

@@ -817,6 +817,51 @@ export function FunctionsSection({ draft, set, locked }: SectionProps) {
           onChange={(v) => set('processing.useExistingData', v)}
         />
       </div>
+      <div className="space-y-4 border-t border-border pt-5">
+        <Switch
+          label={t('Learn from similar reviewed documents')}
+          description={t(
+            'Shows the AI how the most similar documents were classified (tags, correspondent, type, title, custom fields), found with the search index of "Ask your archive". Documents still carrying an inbox tag are never used as examples.',
+          )}
+          checked={p.similarExamples.enabled}
+          locked={locked['processing.similarExamples.enabled']}
+          onChange={(v) => set('processing.similarExamples.enabled', v)}
+        />
+        {p.similarExamples.enabled && (
+          <FormGrid>
+            <Field label={t('Example documents')} locked={locked['processing.similarExamples.count']}>
+              <NumberInput min={1} max={10} {...bindNumber(draft, set, locked, 'processing.similarExamples.count')} />
+            </Field>
+            <Field
+              label={t('Minimum similarity')}
+              locked={locked['processing.similarExamples.minScore']}
+              hint={t('0–1; 0 = no minimum. Only applies with embeddings.')}
+            >
+              <NumberInput min={0} max={1} step={0.05} {...bindNumber(draft, set, locked, 'processing.similarExamples.minScore')} />
+            </Field>
+            <Field
+              label={t('Text per example (characters)')}
+              locked={locked['processing.similarExamples.excerptChars']}
+              hint={t('0 = metadata only.')}
+            >
+              <NumberInput min={0} max={2000} step={50} {...bindNumber(draft, set, locked, 'processing.similarExamples.excerptChars')} />
+            </Field>
+            <Field
+              label={t('No examples with these tags')}
+              locked={locked['processing.similarExamples.excludeTags']}
+              hint={t('Besides inbox tags, which are always excluded.')}
+            >
+              <TagInput
+                value={p.similarExamples.excludeTags}
+                onChange={(v) => set('processing.similarExamples.excludeTags', v)}
+                suggestions={[]}
+                placeholder={t('e.g. unchecked')}
+                disabled={Boolean(locked['processing.similarExamples.excludeTags'])}
+              />
+            </Field>
+          </FormGrid>
+        )}
+      </div>
     </div>
   );
 }

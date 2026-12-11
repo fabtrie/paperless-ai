@@ -86,6 +86,7 @@ export function processingWith(base: Processing, o: PromptRuleConfig['overrides'
   // "Tags: no" wins over a tag list (the fixed tag list of the settings would switch tags on again).
   if (o.functions.tags === false) p.usePromptTags = false;
   if (o.allowedDocumentTypes) p.allowedDocumentTypes = o.allowedDocumentTypes;
+  if (o.similarExamples !== undefined) p.similarExamples = { ...base.similarExamples, enabled: o.similarExamples };
   return p;
 }
 

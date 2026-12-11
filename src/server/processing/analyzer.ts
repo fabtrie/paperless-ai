@@ -9,6 +9,7 @@ import { UserError } from '../util/errors.js';
 import { fetchExternalData } from './externalApi.js';
 import { buildAnalysisPrompt, type BuiltPrompt, type PromptContext } from './prompt.js';
 import { normalizeSuggestion } from './suggestion.js';
+import { buildExamplesBlock, findSimilarExamples } from './similarExamples.js';
 
 const log = logger.child({ module: 'analyzer' });
 
@@ -58,7 +59,22 @@ export async function analyzeContent(ctx: AppContext, rawContent: string, opts: 
   const cfg = opts.processing ? { ...ctx.cfg, processing: opts.processing } : ctx.cfg;
   const llm = ctx.llm(opts.model);
   const promptCtx = await buildPromptContext(ctx, cfg.processing, opts.libraryId ?? null);
-  const promptOpts = { customPrompt: opts.customPrompt, filename: opts.filename };
+  const similar = await findSimilarExamples(ctx, content, cfg.processing, {
+    documentId: opts.documentId,
+    libraryId: opts.libraryId,
+    signal: opts.signal,
+  });
+  if (similar) {
+    log.info(
+      similar.examples.length
+        ? `Document ${opts.documentId ?? '?'}: ${similar.examples.length} similar example(s) (${similar.mode}): ` +
+            similar.examples.map((e) => `#${e.documentId}${similar.mode === 'vector' ? ` ${e.score.toFixed(2)}` : ''}`).join(', ')
+        : `Document ${opts.documentId ?? '?'}: no similar reviewed documents found`,
+    );
+  }
+  const examplesBlock = similar ? buildExamplesBlock(similar) : '';
+  if (examplesBlock) log.debug({ documentId: opts.documentId }, `Similar examples in the prompt:\n${examplesBlock}`);
+  const promptOpts = { customPrompt: opts.customPrompt, filename: opts.filename, examples: examplesBlock };
   let built = buildAnalysisPrompt(cfg, content, promptCtx, promptOpts);
   let maxTokens = cfg.ai.responseTokens;
   const request = (messages: ChatMessage[]) =>
@@ -122,6 +138,9 @@ export async function analyzeContent(ctx: AppContext, rawContent: string, opts: 
     provider: llm.provider,
     durationMs: result.durationMs,
     truncated: built.truncated,
+    ...(similar?.examples.length
+      ? { examples: similar.examples.map((e) => ({ documentId: e.documentId, title: e.title, score: e.score, tags: e.tags })) }
+      : {}),
   };
   ctx.recordUsage(opts.feature, { usage: total, model: result.model, durationMs: result.durationMs }, opts.documentId);
   return analysis;
